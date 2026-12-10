@@ -1,10 +1,22 @@
 set(ENV{VSLANG} 1033)
 set(dumpbin "@CMAKE_DUMPBIN@")
-if(NOT dumpbin)
+if(NOT dumpbin OR NOT EXISTS "${dumpbin}")
   unset(dumpbin)
-  find_program(dumpbin NAMES dumpbin REQUIRED)
+  find_program(dumpbin NAMES dumpbin)
+  if(NOT dumpbin)
+    file(GLOB dumpbin_candidates
+      "$ENV{ProgramFiles}/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe"
+      "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe")
+    if(dumpbin_candidates)
+      list(SORT dumpbin_candidates)
+      list(GET dumpbin_candidates -1 dumpbin)
+    endif()
+  endif()
 endif()
-file(READ "@CMAKE_CURRENT_SOURCE_DIR@/windows-system-libraries.json" allowed)
+if(NOT dumpbin OR NOT EXISTS "${dumpbin}")
+  message(FATAL_ERROR "dumpbin.exe is required for Windows inference runtime qualification")
+endif()
+file(READ "${CMAKE_CURRENT_LIST_DIR}/windows-system-libraries.json" allowed)
 set(system)
 string(JSON count LENGTH "${allowed}")
 math(EXPR last "${count} - 1")
@@ -51,7 +63,7 @@ foreach(path IN LISTS runtimes)
   # A pwsh parent (the Actions default shell) leaves its PowerShell 7 module directories in
   # PSModulePath; Windows PowerShell 5.1 would autoload that incompatible Security module, so it
   # rebuilds its own path instead (PowerShell/PowerShell#27774).
-  execute_process(COMMAND "@CMAKE_COMMAND@" -E env --unset=PSModulePath "KNOVUM_SIGNATURE_VERIFY_PATH=${path}"
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=PSModulePath "KNOVUM_SIGNATURE_VERIFY_PATH=${path}"
     powershell.exe -NoProfile -NonInteractive -Command
     "$ErrorActionPreference='Stop'; $s=Get-AuthenticodeSignature -LiteralPath $env:KNOVUM_SIGNATURE_VERIFY_PATH; if($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation'){throw 'Invalid Microsoft runtime publisher'}"
     COMMAND_ERROR_IS_FATAL ANY)

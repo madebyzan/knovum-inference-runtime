@@ -78,5 +78,7 @@ if(WIN32)
   endif()
   configure_file(windows-qualification.cmake.in windows-qualification.cmake @ONLY)
   install(SCRIPT "${CMAKE_BINARY_DIR}/windows-qualification.cmake")
-  install(FILES "${CMAKE_BINARY_DIR}/windows-qualification.cmake" DESTINATION build-evidence)
+  install(FILES "${CMAKE_BINARY_DIR}/windows-qualification.cmake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/windows-system-libraries.json"
+    DESTINATION build-evidence)
 endif()
