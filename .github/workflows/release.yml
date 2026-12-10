@@ -1,0 +1,95 @@
+name: Build and publish inference runtime
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            ext: tar.gz
+          - platform: macos-x64
+            os: macos-15
+            target: x86_64-apple-darwin
+            ext: tar.gz
+          - platform: windows-x64
+            os: windows-2025
+            target: x86_64-pc-windows-msvc
+            ext: zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install pinned CMake 4.3.4
+        shell: bash
+        run: |
+          uv tool install cmake==4.3.4
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Verify CMake version
+        shell: bash
+        run: |
+          cmake --version
+          test "$(cmake --version | head -n1)" = "cmake version 4.3.4"
+      - name: Build, relocate, sign, and verify inference runtime
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.0"
+        run: |
+          cargo run --release -- --target "${{ matrix.target }}" --out "dist/${{ matrix.platform }}"
+      - name: Package macOS archive
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          tar -czf "dist/knovum-inference-runtime-v${version}-${{ matrix.platform }}.tar.gz" -C "dist/${{ matrix.platform }}" .
+      - name: Package Windows archive
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          Compress-Archive -Path "dist/${{ matrix.platform }}/*" -DestinationPath "dist/knovum-inference-runtime-v${version}-${{ matrix.platform }}.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-${{ matrix.platform }}
+          path: dist/knovum-inference-runtime-*.${{ matrix.ext }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum knovum-inference-runtime-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --title "Knovum Inference Runtime ${GITHUB_REF_NAME}" \
+            --generate-notes
