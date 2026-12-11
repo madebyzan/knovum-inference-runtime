@@ -76,9 +76,10 @@ if(WIN32)
     get_filename_component(_cl_dir "${CMAKE_C_COMPILER}" DIRECTORY)
     find_program(CMAKE_DUMPBIN NAMES dumpbin HINTS "${_cl_dir}")
   endif()
+  configure_file(windows-system-libraries.json windows-system-libraries.json COPYONLY)
   configure_file(windows-qualification.cmake.in windows-qualification.cmake @ONLY)
   install(SCRIPT "${CMAKE_BINARY_DIR}/windows-qualification.cmake")
   install(FILES "${CMAKE_BINARY_DIR}/windows-qualification.cmake"
-    "${CMAKE_CURRENT_SOURCE_DIR}/windows-system-libraries.json"
+    "${CMAKE_BINARY_DIR}/windows-system-libraries.json"
     DESTINATION build-evidence)
 endif()
