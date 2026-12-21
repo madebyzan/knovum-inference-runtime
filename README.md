@@ -13,6 +13,7 @@ Prebuilt, relocated, and signed cross-platform C++ inference runtime bundles (`w
 | macOS Apple Silicon (14+) | `aarch64-apple-darwin` | `knovum-inference-runtime-<tag>-macos-arm64.tar.gz` |
 | macOS Intel (14+) | `x86_64-apple-darwin` | `knovum-inference-runtime-<tag>-macos-x64.tar.gz` |
 | Windows x64 | `x86_64-pc-windows-msvc` | `knovum-inference-runtime-<tag>-windows-x64.zip` |
+| Linux x64 (glibc) | `x86_64-unknown-linux-gnu` | `knovum-inference-runtime-<tag>-linux-x64.tar.gz` |
 
 Every release also publishes a `SHA256SUMS.txt` file for integrity verification.
 
@@ -33,10 +34,13 @@ MACOSX_DEPLOYMENT_TARGET=14.0 cargo run --release -- --target x86_64-apple-darwi
 
 # Windows x64
 cargo run --release -- --target x86_64-pc-windows-msvc --out dist/windows-x64
+
+# Linux x64
+cargo run --release -- --target x86_64-unknown-linux-gnu --out dist/linux-x64
 ```
 
 ## Cutting a Release
 
-Push a `v*` tag (for example `v0.0.3`) to trigger [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds, relocates, signs, verifies, packages, checksums (`SHA256SUMS.txt`), and publishes all three platforms to GitHub Releases automatically. You can also run the workflow manually via `workflow_dispatch` to validate builds without publishing a release.
+Push a `v*` tag (for example `v0.0.3`) to trigger [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds, relocates, signs, verifies, packages, checksums (`SHA256SUMS.txt`), and publishes all four platforms to GitHub Releases automatically. You can also run the workflow manually via `workflow_dispatch` to validate builds without publishing a release.
 
 After publishing a new release, update the pinned tag and SHA-256 checksums in `madebyzan/knovum` (`src-tauri/crates/inference-libraries/build_support/prebuilt.rs`).

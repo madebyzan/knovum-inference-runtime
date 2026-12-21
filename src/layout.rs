@@ -32,13 +32,35 @@ pub fn inventory(root: &Path) -> io::Result<Vec<String>> {
     }
     Ok(files)
 }
-pub fn require_libraries(files: &[String], windows: bool) -> io::Result<()> {
-    let extension = if windows { "dll" } else { "dylib" };
-    let mut required = vec![if windows {
-        "onnxruntime.dll".to_owned()
+pub fn require_libraries(files: &[String], target: &str) -> io::Result<()> {
+    let windows = target.contains("windows");
+    let extension = if windows {
+        "dll"
+    } else if target.contains("apple") {
+        "dylib"
     } else {
-        "libonnxruntime.1.22.1.dylib".to_owned()
-    }];
+        "so"
+    };
+    let onnx = if windows {
+        "onnxruntime.dll"
+    } else if target.contains("apple") {
+        "libonnxruntime.1.22.1.dylib"
+    } else {
+        "libonnxruntime.so.1.22.1"
+    };
+    let mut required = vec![onnx.to_owned()];
+    if target.contains("linux") {
+        required.push("libonnxruntime.so.1".to_owned());
+        required.push("libonnxruntime_providers_shared.so".to_owned());
+        if files.iter().any(|path| {
+            path == "libonnxruntime.so"
+                || (path.starts_with("compiled-libraries/whisper/") && path.contains(".so."))
+        }) {
+            return Err(io::Error::other(
+                "Linux runtime contains an unowned ELF alias or versioned shared library",
+            ));
+        }
+    }
     for name in ["audiocpp", "knovum_voice", "sherpa-onnx-c-api"] {
         required.push(format!("compiled-libraries/{name}.{extension}"));
     }
@@ -50,4 +72,34 @@ pub fn require_libraries(files: &[String], windows: bool) -> io::Result<()> {
         return Err(io::Error::other("Compiled runtime is incomplete"));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::require_libraries;
+
+    fn linux_files() -> Vec<String> {
+        vec![
+            "libonnxruntime.so.1.22.1".into(),
+            "libonnxruntime.so.1".into(),
+            "libonnxruntime_providers_shared.so".into(),
+            "compiled-libraries/audiocpp.so".into(),
+            "compiled-libraries/knovum_voice.so".into(),
+            "compiled-libraries/sherpa-onnx-c-api.so".into(),
+            "compiled-libraries/whisper/libwhisper.so".into(),
+        ]
+    }
+
+    #[test]
+    fn linux_requires_the_onnx_soname_hard_link() {
+        require_libraries(&linux_files(), "x86_64-unknown-linux-gnu")
+            .expect("Linux layout must include the ONNX SONAME entry");
+    }
+
+    #[test]
+    fn linux_rejects_unowned_versioned_whisper_libraries() {
+        let mut files = linux_files();
+        files.push("compiled-libraries/whisper/libwhisper.so.1".into());
+        assert!(require_libraries(&files, "x86_64-unknown-linux-gnu").is_err());
+    }
 }

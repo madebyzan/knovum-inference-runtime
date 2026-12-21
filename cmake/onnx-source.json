@@ -11,6 +11,11 @@
       "url": "https://files.pythonhosted.org/packages/a8/01/e536397b03e4462d3260aee5387e6f606c8fa9d2b20b1728f988c3c72891/onnxruntime-1.22.1-cp311-cp311-win_amd64.whl",
       "size": 12689881,
       "sha256": "f28a42bb322b4ca6d255531bb334a2b3e21f172e37c1741bd5e66bc4b7b61f03"
+    },
+    "linux": {
+      "url": "https://files.pythonhosted.org/packages/59/f3/c93eb4167d4f36ea947930f82850231f7ce0900cb00e1a53dc4995b60479/onnxruntime-1.22.1-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "size": 16460799,
+      "sha256": "f6effa1299ac549a05c784d50292e3378dbbf010346ded67400193b09ddc2f04"
     }
   },
   "files": {
@@ -51,6 +56,28 @@
         "path": "onnxruntime.dll",
         "size": 14854696,
         "sha256": "b7d046825412fe3d6c582145f527a197817b2ed717a3a3f21c6e81896f5fce48"
+      }
+    ],
+    "linux-x64": [
+      {
+        "path": "ONNX-RUNTIME-LICENSE",
+        "size": 1073,
+        "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+      },
+      {
+        "path": "ONNX-RUNTIME-NOTICES",
+        "size": 326866,
+        "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
+      },
+      {
+        "path": "libonnxruntime_providers_shared.so",
+        "size": 14632,
+        "sha256": "e4706ea02be3999167f000bb1ff7391c86e95d2d96f78eb33225c14b172a8451"
+      },
+      {
+        "path": "libonnxruntime.so.1.22.1",
+        "size": 21091568,
+        "sha256": "ad9665887025474170d3e71cd28021e7e811c5bf201bc365f953e34a2c4989cc"
       }
     ],
     "macos-arm64": [

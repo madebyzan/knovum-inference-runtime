@@ -1,5 +1,7 @@
 mod cmake_install;
 mod layout;
+#[cfg(target_os = "linux")]
+mod linux;
 mod relocation;
 
 use std::env;
@@ -29,6 +31,7 @@ fn main() {
         "aarch64-apple-darwin" => "macos-arm64",
         "x86_64-apple-darwin" => "macos-x64",
         "x86_64-pc-windows-msvc" => "windows-x64",
+        "x86_64-unknown-linux-gnu" => "linux-x64",
         _ => panic!("Unsupported inference target: {target}"),
     };
     let root = if out.is_absolute() {
@@ -48,8 +51,12 @@ fn main() {
     }
     let files =
         layout::inventory(&root).expect("Compiled install must contain bounded regular files");
-    layout::require_libraries(&files, target.contains("windows"))
+    layout::require_libraries(&files, &target)
         .expect("Compiled supplier inventory must be complete");
+    #[cfg(target_os = "linux")]
+    if target.contains("linux") {
+        linux::verify(&root, &files).expect("Compiled Linux ELF dependencies must be resolvable");
+    }
     if target.contains("apple") {
         relocation::relocate(&root, &files)
             .expect("Compiled libraries must resolve only packaged/system dependencies");

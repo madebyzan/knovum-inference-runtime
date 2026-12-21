@@ -1,9 +1,12 @@
 if(WIN32)
   set(platform windows)
   set(onnx_name onnxruntime.dll)
-else()
+elseif(APPLE)
   set(platform macos)
   set(onnx_name libonnxruntime.1.22.1.dylib)
+else()
+  set(platform linux)
+  set(onnx_name libonnxruntime.so.1.22.1)
 endif()
 string(JSON supplier GET "${onnx_record}" onnxRuntime ${platform})
 knovum_download("${supplier}" "${CMAKE_BINARY_DIR}/onnx.whl")
@@ -14,6 +17,8 @@ file(COPY_FILE "${CMAKE_BINARY_DIR}/onnx/onnxruntime/LICENSE" "${CMAKE_INSTALL_P
 file(COPY_FILE "${CMAKE_BINARY_DIR}/onnx/onnxruntime/ThirdPartyNotices.txt" "${CMAKE_INSTALL_PREFIX}/ONNX-RUNTIME-NOTICES")
 if(WIN32)
   file(COPY_FILE "${CMAKE_BINARY_DIR}/onnx/onnxruntime/capi/onnxruntime_providers_shared.dll" "${CMAKE_INSTALL_PREFIX}/onnxruntime_providers_shared.dll")
+elseif(UNIX AND NOT APPLE)
+  file(COPY_FILE "${CMAKE_BINARY_DIR}/onnx/onnxruntime/capi/libonnxruntime_providers_shared.so" "${CMAKE_INSTALL_PREFIX}/libonnxruntime_providers_shared.so")
 endif()
 # Check original supplier bytes before relocation/signing, against the qualified inventory.
 string(JSON count LENGTH "${onnx_record}" files ${KNOVUM_TARGET})
@@ -57,7 +62,13 @@ if(WIN32)
   # sherpa-onnx links a pre-installed Windows onnxruntime through the import library it reads from
   # location_onnxruntime_lib2, but derives that path only for GPU builds.
   set(sherpa_flags -Dlocation_onnxruntime_lib2=${CMAKE_BINARY_DIR}/ort-lib/onnxruntime.lib)
-else()
+elseif(APPLE)
   file(COPY_FILE "${CMAKE_INSTALL_PREFIX}/${onnx_name}" "${CMAKE_BINARY_DIR}/ort-lib/libonnxruntime.dylib")
+  set(sherpa_flags)
+else()
+  file(COPY_FILE "${CMAKE_INSTALL_PREFIX}/${onnx_name}" "${CMAKE_BINARY_DIR}/ort-lib/libonnxruntime.so")
+  # sherpa-onnx records the ONNX SONAME, so keep its loader name as a hard link to the
+  # canonical supplier file instead of storing a second 21 MB copy in the release.
+  file(CREATE_LINK "${CMAKE_INSTALL_PREFIX}/${onnx_name}" "${CMAKE_INSTALL_PREFIX}/libonnxruntime.so.1" HARD)
   set(sherpa_flags)
 endif()

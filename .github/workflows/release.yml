@@ -4,14 +4,25 @@ on:
   push:
     tags:
       - "v*"
+  pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release tag to build or publish, for example v0.0.3
+        required: true
+        default: v0.0.3
+        type: string
 
 permissions:
   contents: read
 
+env:
+  RELEASE_TAG: ${{ inputs.version || github.ref_name }}
+
 jobs:
   build:
     name: Build ${{ matrix.platform }}
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -30,6 +41,10 @@ jobs:
             os: windows-2025
             target: x86_64-pc-windows-msvc
             ext: zip
+          - platform: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            ext: tar.gz
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -43,6 +58,9 @@ jobs:
         run: |
           cmake --version
           test "$(cmake --version | head -n1)" = "cmake version 4.3.4"
+      - name: Install Linux ELF verification tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends --yes binutils
       - name: Build, relocate, sign, and verify inference runtime
         shell: bash
         env:
@@ -53,24 +71,56 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
           tar -czf "dist/knovum-inference-runtime-v${version}-${{ matrix.platform }}.tar.gz" -C "dist/${{ matrix.platform }}" .
       - name: Package Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          $version = $env:RELEASE_TAG -replace '^v', ''
           Compress-Archive -Path "dist/${{ matrix.platform }}/*" -DestinationPath "dist/knovum-inference-runtime-v${version}-${{ matrix.platform }}.zip" -Force
+      - name: Package Linux archive
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          tar -czf "dist/knovum-inference-runtime-v${version}-${{ matrix.platform }}.tar.gz" -C "dist/${{ matrix.platform }}" .
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-${{ matrix.platform }}
           path: dist/knovum-inference-runtime-*.${{ matrix.ext }}
           if-no-files-found: error
 
+  linux-pull-request:
+    name: Verify Linux x64 runtime
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install pinned CMake 4.3.4
+        shell: bash
+        run: |
+          uv tool install cmake==4.3.4
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Verify CMake version
+        shell: bash
+        run: |
+          cmake --version
+          test "$(cmake --version | head -n1)" = "cmake version 4.3.4"
+      - name: Install Linux ELF verification tools
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends --yes binutils
+      - name: Build and verify Linux x64 inference runtime
+        shell: bash
+        run: |
+          cargo run --release -- --target x86_64-unknown-linux-gnu --out dist/linux-x64
+          test -f dist/linux-x64/inference-runtime-manifest.json
+
   publish:
     name: Publish GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -90,7 +140,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+          gh release create "${RELEASE_TAG}" release-assets/* \
             --repo "${GITHUB_REPOSITORY}" \
-            --title "Knovum Inference Runtime ${GITHUB_REF_NAME}" \
+            --title "Knovum Inference Runtime ${RELEASE_TAG}" \
             --generate-notes
